@@ -166,9 +166,9 @@ fn addTranslatedCImports(
         "        {",
     )
 
-    # Bionic < 11 ignores TLSDESC relocations; the shim also supplies the
-    # glibc-only pthread_tryjoin_np that OpenTUI declares as extern. Its
-    # inline asm is AArch64-only, so it must not be compiled for x86_64.
+    # Bionic < 11 ignores TLSDESC relocations. This shim's inline asm is
+    # AArch64-only, so it is compiled only for that target. The portable
+    # pthread_tryjoin_np stub is a separate file built on every target.
     shim = Path(__file__).resolve().parent / "opentui" / "tlsdesc-shim.c"
     if not shim.is_file():
         raise SystemExit(f"patch-opentui: missing {shim}")
