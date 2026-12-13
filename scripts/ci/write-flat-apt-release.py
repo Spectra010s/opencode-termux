@@ -24,7 +24,7 @@ lines = [
     "Label: OpenCode Termux",
     "Suite: stable",
     "Codename: stable",
-    "Architectures: aarch64",
+    "Architectures: aarch64 x86_64",
     "Date: " + format_datetime(datetime.now(timezone.utc), usegmt=True),
     "SHA256:",
 ]

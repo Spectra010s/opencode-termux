@@ -166,22 +166,33 @@ fn addTranslatedCImports(
         "        {",
     )
 
-    # Bionic < 11 ignores TLSDESC relocations; the shim also supplies the
-    # glibc-only pthread_tryjoin_np that OpenTUI declares as extern.
+    # Bionic < 11 ignores TLSDESC relocations. This shim's inline asm is
+    # AArch64-only, so it is compiled only for that target. The portable
+    # pthread_tryjoin_np stub is a separate file built on every target.
     shim = Path(__file__).resolve().parent / "opentui" / "tlsdesc-shim.c"
     if not shim.is_file():
         raise SystemExit(f"patch-opentui: missing {shim}")
     (src / "tlsdesc-shim.c").write_text(shim.read_text(encoding="utf-8"), encoding="utf-8")
+
+    # Bionic has no glibc pthread_tryjoin_np, which OpenTUI's clipboard host
+    # declares. The portable C shim supplies it on every Android target.
+    tryjoin = Path(__file__).resolve().parent / "opentui" / "pthread-tryjoin-shim.c"
+    if not tryjoin.is_file():
+        raise SystemExit(f"patch-opentui: missing {tryjoin}")
+    (src / "pthread-tryjoin-shim.c").write_text(
+        tryjoin.read_text(encoding="utf-8"), encoding="utf-8"
+    )
     replace(
         build,
         "    addMiniaudioShim(b, module, target, macos_sdk_path);\n"
         "    addImageShim(b, module, target, macos_sdk_path);\n",
         "    addMiniaudioShim(b, module, target, macos_sdk_path);\n"
         "    addImageShim(b, module, target, macos_sdk_path);\n"
-        "    // tlsdesc-shim.c: bionic < 11 ignores TLSDESC relocations, and\n"
-        "    // bionic has no libpthread with pthread_tryjoin_np. Must live in the\n"
-        "    // module it fixes (see the file header for the full rationale).\n"
-        '    module.addCSourceFile(.{ .file = b.path("src/tlsdesc-shim.c"), .flags = &.{"-std=c99"} });\n',
+        '    module.addCSourceFile(.{ .file = b.path("src/pthread-tryjoin-shim.c"), .flags = &.{"-std=c99"} });\n'
+        "    // tlsdesc-shim.c: bionic < 11 ignores TLSDESC relocations. Its inline\n"
+        "    // asm is AArch64-only, so it is compiled only for that target.\n"
+        '    if (target.result.cpu.arch == .aarch64)\n'
+        '      module.addCSourceFile(.{ .file = b.path("src/tlsdesc-shim.c"), .flags = &.{"-std=c99"} });\n',
     )
 
     # 2. Optional integer-overflow guards; skipped if upstream already fixed them.

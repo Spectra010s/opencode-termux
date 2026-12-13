@@ -18,6 +18,7 @@
 #   BUN_PTY_SRC   checkout directory (default work/bun-pty)
 #   ANDROID_API   API level for the cross linker (default 28)
 #   NDK           Android NDK root; required off-device
+#   TARGET_ARCH   aarch64 (default) or x86_64
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -27,6 +28,12 @@ OUT="${1:?usage: build-rust-pty-android.sh OUTPUT_SO [SOURCE_DIR]}"
 SRC="${2:-${BUN_PTY_SRC:-work/bun-pty}}"
 REF="${BUN_PTY_REF:-$(python3 scripts/ocver.py bunpty ref)}"
 ANDROID_API="${ANDROID_API:-28}"
+TARGET_ARCH="${TARGET_ARCH:-aarch64}"
+case "$TARGET_ARCH" in
+  aarch64) rust_arch=aarch64; object_arch="ARM aarch64" ;;
+  x86_64) rust_arch=x86_64; object_arch="x86-64" ;;
+  *) echo "bun-pty: unsupported TARGET_ARCH: $TARGET_ARCH" >&2; exit 2 ;;
+esac
 
 for tool in cargo git readelf; do
   command -v "$tool" >/dev/null 2>&1 || { echo "missing command: $tool" >&2; exit 1; }
@@ -57,18 +64,19 @@ target=""
 if [ -n "${NDK:-}" ]; then
   host_tag="linux-x86_64"
   toolchain="$NDK/toolchains/llvm/prebuilt/$host_tag/bin"
-  linker="$toolchain/aarch64-linux-android$ANDROID_API-clang"
+  linker="$toolchain/${rust_arch}-linux-android$ANDROID_API-clang"
   test -x "$linker" || { echo "bun-pty: missing NDK linker $linker" >&2; exit 1; }
-  target="aarch64-linux-android"
+  target="${rust_arch}-linux-android"
   rustup target list --installed | grep -qx "$target" || rustup target add "$target"
-  export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$linker"
-  export CC_aarch64_linux_android="$linker"
-  export AR_aarch64_linux_android="$toolchain/llvm-ar"
+  env_prefix="$(printf %s "$target" | tr - _ | tr "[:lower:]" "[:upper:"])"
+  export "CARGO_TARGET_${env_prefix}_LINKER=$linker"
+  export "CC_${target//-/_}=$linker"
+  export "AR_${target//-/_}=$toolchain/llvm-ar"
   echo "bun-pty: cross building for $target with $linker"
-elif [ "$(uname -m)" = "aarch64" ]; then
+elif [ "$(uname -m)" = "$rust_arch" ]; then
   echo "bun-pty: native bionic build (no NDK)"
 else
-  echo "bun-pty: NDK is required when not building on an aarch64 host" >&2
+  echo "bun-pty: NDK is required when not building on a $rust_arch host" >&2
   exit 1
 fi
 
@@ -86,7 +94,7 @@ test -f "$built" || { echo "bun-pty: build produced no $built" >&2; exit 1; }
 # Gates: bionic only. A glibc soname means the wrong libc was linked and the
 # library will fail to dlopen on device; zero bun_pty_* exports means the FFI
 # surface the JS expects is gone.
-file "$built" | grep -q 'ARM aarch64' || { echo "bun-pty: not an aarch64 object: $(file -b "$built")" >&2; exit 1; }
+file "$built" | grep -q "$object_arch" || { echo "bun-pty: not a $object_arch object: $(file -b "$built")" >&2; exit 1; }
 needed="$(readelf -d "$built" | awk '/NEEDED/{print $NF}')"
 if printf '%s\n' "$needed" | grep -Eq 'lib(c|m|dl|pthread|rt)\.so\.[0-9]'; then
   echo "bun-pty: glibc-linked NEEDED found: $needed" >&2
