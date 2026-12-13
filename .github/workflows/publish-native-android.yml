@@ -88,8 +88,8 @@ jobs:
             test "$(dpkg-deb --field "$deb" Version)" = "$VERSION-$REVISION"
             test "$(dpkg-deb --field "$deb" Architecture)" = "$arch"
             dpkg-deb --field "$deb" Depends | grep -q 'bun'
-            dpkg-deb --extract "$deb" "verify-$arch"
-            test -x "verify-$arch/data/data/com.termux/files/usr/bin/opencode"
+            dpkg-deb --extract "$deb" "$RUNNER_TEMP/verify-$arch"
+            test -x "$RUNNER_TEMP/verify-$arch/data/data/com.termux/files/usr/bin/opencode"
           done
           for archive in opencode-$VERSION-android-*.tar.gz; do
             tar -tzf "$archive" > "$RUNNER_TEMP/listing.txt"
