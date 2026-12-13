@@ -31,7 +31,7 @@ jobs:
             object_arch: x86-64
             artifact_arch: x86_64
             tui_so: artifacts/transplant/opentui-bionic-x86_64/libopentui.so
-            stage_release: false
+            stage_release: true
     env:
       TARGET_ARCH: ${{ matrix.arch }}
       ZIG_TARGET: ${{ matrix.zig_target }}
@@ -186,9 +186,10 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dist
-          bash scripts/ci/package-release-bundle.sh \
-            "artifacts/bundle/$OPENCODE_VERSION" "$OPENCODE_VERSION" dist "$OPENCODE_REVISION"
-          cp "artifacts/bundle/$OPENCODE_VERSION/report.json" dist/report.json
+          STAGED="artifacts/bundle/$OPENCODE_VERSION"
+          [ "$TARGET_ARCH" = aarch64 ] || STAGED="$STAGED-$TARGET_ARCH"
+          TARGET_ARCH="$TARGET_ARCH" bash scripts/ci/package-release-bundle.sh \
+            "$STAGED" "$OPENCODE_VERSION" dist "$OPENCODE_REVISION"
           cp supply-chain-lock.json dist/supply-chain-lock.json
           python3 scripts/gen-packages-index.py dist/Packages.gz dist
           gzip -dc dist/Packages.gz | grep -q '^Package: opencode$'

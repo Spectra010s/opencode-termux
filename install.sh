@@ -28,9 +28,11 @@ for tool in curl sha256sum tar sed mktemp install rm uname getprop awk; do
   command -v "$tool" >/dev/null 2>&1 || { printf 'Missing command: %s\n' "$tool" >&2; exit 1; }
 done
 
-# 64-bit ARM Android reports aarch64 here; x86, armv7 and 32-bit userspace
-# report something else.
-[ "$(uname -m)" = aarch64 ] || { echo 'This release requires Android aarch64.' >&2; exit 1; }
+# The release ships one tarball per 64-bit Android architecture.
+case "$(uname -m)" in
+  aarch64|x86_64) arch=$(uname -m) ;;
+  *) echo 'This release requires Android aarch64 or x86_64.' >&2; exit 1 ;;
+esac
 android_api=$(getprop ro.build.version.sdk)
 case "$android_api" in
   ''|*[!0-9]*) echo 'Could not detect Android API level.' >&2; exit 1 ;;
@@ -75,12 +77,12 @@ temporary_dir=$(mktemp -d)
 trap 'rm -rf -- "$temporary_dir"' EXIT HUP INT TERM
 
 curl -fL --retry 3 -o "$temporary_dir/SHA256SUMS" "$base_url/SHA256SUMS"
-archive=$(awk '$2 ~ /^opencode-[0-9]+(\.[0-9]+)*-android-aarch64-bundle\.tar\.gz$/ { print $2; exit }' "$temporary_dir/SHA256SUMS")
+archive=$(awk -v a="$arch" '$2 ~ "^opencode-[0-9]+(\.[0-9]+)*-android-" a "\.tar\.gz$" { print $2; exit }' "$temporary_dir/SHA256SUMS")
 [ -n "$archive" ] || { echo 'Release bundle asset is missing from SHA256SUMS.' >&2; exit 1; }
 # The tarball is named after the version; the revision only moves the tag.
 version=${archive#opencode-}
 version=${version%%-*}
-if [ -n "$requested_version" ] && [ "$archive" != "opencode-$requested_version-android-aarch64-bundle.tar.gz" ]; then
+if [ -n "$requested_version" ] && [ "$archive" != "opencode-$requested_version-android-$arch.tar.gz" ]; then
   echo "Release $requested_version has no matching bundle asset." >&2
   exit 1
 fi

@@ -9,10 +9,10 @@ fi
 for tool in curl dpkg install mktemp sha256sum; do
   command -v "$tool" >/dev/null 2>&1 || { echo "Missing command: $tool" >&2; exit 1; }
 done
-if [ "$(dpkg --print-architecture)" != aarch64 ]; then
-  echo 'The OpenCode APT package currently supports only Termux aarch64.' >&2
-  exit 1
-fi
+case "$(dpkg --print-architecture)" in
+  aarch64|x86_64) ;;
+  *) echo 'The OpenCode APT package supports Termux aarch64 and x86_64.' >&2; exit 1 ;;
+esac
 
 source_dir="$prefix/etc/apt/sources.list.d"
 source_file="$source_dir/opencode-termux.list"
@@ -20,7 +20,7 @@ key_dir="$prefix/etc/apt/keyrings"
 key_file="$key_dir/opencode-termux.gpg"
 key_url='https://raw.githubusercontent.com/Spectra010s/opencode-termux/native-android/apt/opencode-termux.gpg'
 key_sha256='77eaf966ce2310e402201e5aa217dc34652ab4622b4476886ad5306305bb6687'
-source_line="deb [signed-by=$key_file arch=aarch64] https://github.com/Spectra010s/opencode-termux/releases/latest/download/ ./"
+source_line="deb [signed-by=$key_file arch=aarch64,x86_64] https://github.com/Spectra010s/opencode-termux/releases/latest/download/ ./"
 
 mkdir -p "$source_dir" "$key_dir"
 if [ -e "$source_file" ]; then

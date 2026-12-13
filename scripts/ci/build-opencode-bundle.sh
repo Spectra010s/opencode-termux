@@ -306,38 +306,3 @@ if missing:
 print(f"bundle assets verified ({len(list(lib.glob('*'))) } files)")
 PY
 
-python3 - "$OPENCODE_VERSION" "$out" "$work" <<'PY'
-import hashlib
-import json
-import os
-import sys
-from pathlib import Path
-
-version, out, work = sys.argv[1:4]
-
-
-def digest(path):
-    h = hashlib.sha256()
-    with open(path, "rb") as f:
-        for chunk in iter(lambda: f.read(1 << 20), b""):
-            h.update(chunk)
-    return h.hexdigest()
-
-
-lib = Path(out) / "lib"
-files = sorted(p for p in lib.rglob("*") if p.is_file())
-report = {
-    "ver": version,
-    "pipeline": "runtime-bundle",
-    "install_dir": os.environ.get("OPENCODE_INSTALL_DIR"),
-    "files": len(files),
-    "bytes": sum(p.stat().st_size for p in files),
-    "natives": {
-        p.name: {"size": p.stat().st_size, "sha256": digest(p)}
-        for p in files
-        if p.suffix in (".so", ".node")
-    },
-}
-Path(out, "report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
-print(f"bundle: {report['files']} files, {report['bytes']} bytes -> {out}")
-PY

@@ -38,7 +38,6 @@ jobs:
             printf 'VERSION=%s\n' "$(python3 scripts/ocver.py current)"
             printf 'REVISION=%s\n' "$(python3 scripts/ocver.py revision)"
             printf 'RELEASE_TAG=%s\n' "$(python3 scripts/ocver.py tag)"
-            printf 'CANDIDATE=opencode-%s-android-aarch64-candidate\n' "$(python3 scripts/ocver.py current)"
           } >> "$GITHUB_ENV"
 
       - name: Check the release contract
@@ -59,38 +58,58 @@ jobs:
           }
           echo "NOTES=$NOTES" >> "$GITHUB_ENV"
 
-      - name: Download the build from this run
+      - name: Download the builds from this run
         uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
         with:
-          name: opencode-${{ env.VERSION }}-android-aarch64-candidate
-          path: dist
+          pattern: opencode-${{ env.VERSION }}-android-*-candidate
+          path: candidates
+          merge-multiple: false
 
-      - name: Verify the build
+      - name: Collect both architectures
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          for arch in aarch64 x86_64; do
+            src="candidates/opencode-$VERSION-android-$arch-candidate"
+            test -d "$src" || { echo "missing candidate: $src" >&2; exit 1; }
+            cp "$src"/opencode_${VERSION}-${REVISION}_${arch}.deb dist/
+            cp "$src"/opencode-$VERSION-android-$arch.tar.gz dist/
+          done
+          cp candidates/opencode-$VERSION-android-aarch64-candidate/supply-chain-lock.json dist/
+          ls -l dist
+
+      - name: Verify the builds
         run: |
           set -euo pipefail
           cd dist
-          sha256sum -c SHA256SUMS
-          DEB="opencode_${VERSION}-${REVISION}_aarch64.deb"
-          test -f "$DEB"
-          test "$(dpkg-deb --field "$DEB" Package)" = opencode
-          test "$(dpkg-deb --field "$DEB" Version)" = "$VERSION-$REVISION"
-          dpkg-deb --field "$DEB" Depends | grep -q 'bun'
-          TARBALL="$(ls ./*.tar.gz)"
-          test "$(printf '%s\n' "$TARBALL" | wc -l)" -eq 1
-          tar -tzf "$TARBALL" > "$RUNNER_TEMP/listing.txt"
-          grep -qx bin/opencode "$RUNNER_TEMP/listing.txt"
-          grep -qx lib/opencode/index.js "$RUNNER_TEMP/listing.txt"
-          gzip -dc Packages.gz | grep -qx "Version: $VERSION-$REVISION"
+          for arch in aarch64 x86_64; do
+            deb="opencode_${VERSION}-${REVISION}_${arch}.deb"
+            test "$(dpkg-deb --field "$deb" Package)" = opencode
+            test "$(dpkg-deb --field "$deb" Version)" = "$VERSION-$REVISION"
+            test "$(dpkg-deb --field "$deb" Architecture)" = "$arch"
+            dpkg-deb --field "$deb" Depends | grep -q 'bun'
+            dpkg-deb --extract "$deb" "verify-$arch"
+            test -x "verify-$arch/data/data/com.termux/files/usr/bin/opencode"
+          done
+          for archive in opencode-$VERSION-android-*.tar.gz; do
+            tar -tzf "$archive" > "$RUNNER_TEMP/listing.txt"
+            grep -qx bin/opencode "$RUNNER_TEMP/listing.txt"
+            grep -qx lib/opencode/index.js "$RUNNER_TEMP/listing.txt"
+          done
 
-      - name: Sign the APT index
+      - name: Build and sign the APT index
         env:
           APT_GPG_PRIVATE_KEY: ${{ secrets.APT_GPG_PRIVATE_KEY }}
         run: |
           set -euo pipefail
           test -n "$APT_GPG_PRIVATE_KEY"
+          python3 scripts/gen-packages-index.py dist/Packages.gz dist
+          gzip -dc dist/Packages.gz | grep -q '^Package: opencode$'
+          python3 scripts/ci/write-flat-apt-release.py dist
           printf '%s' "$APT_GPG_PRIVATE_KEY" |
             bash scripts/ci/sign-apt-index.sh dist/Release apt/opencode-termux.gpg dist
-          (cd dist && sha256sum Release.gpg InRelease >> SHA256SUMS)
+          (cd dist && sha256sum * > SHA256SUMS)
+          cat dist/SHA256SUMS
 
       - name: Publish the release
         run: |

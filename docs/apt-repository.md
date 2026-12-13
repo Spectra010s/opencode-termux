@@ -29,11 +29,11 @@ index names each deb by basename only, which matches the flat URL layout.
 | Asset | Produced by |
 |---|---|
 | `opencode_<version>-<revision>_aarch64.deb` | `scripts/ci/package-release-bundle.sh` |
-| `opencode-<version>-android-aarch64-bundle.tar.gz` | same |
+| `opencode-<version>-android-<arch>.tar.gz` | same |
 | `Packages`, `Packages.gz` | `scripts/gen-packages-index.py`, `scripts/ci/write-flat-apt-release.py` |
 | `Release`, `Release.gpg`, `InRelease` | `scripts/ci/write-flat-apt-release.py`, `scripts/ci/sign-apt-index.sh` |
 | `SHA256SUMS` | build workflow, extended with the signed files at publish |
-| `supply-chain-lock.json`, `report.json` | build workflow |
+| `supply-chain-lock.json` | build workflow |
 
 ## How the index is built
 
