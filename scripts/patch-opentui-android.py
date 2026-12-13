@@ -167,7 +167,8 @@ fn addTranslatedCImports(
     )
 
     # Bionic < 11 ignores TLSDESC relocations; the shim also supplies the
-    # glibc-only pthread_tryjoin_np that OpenTUI declares as extern.
+    # glibc-only pthread_tryjoin_np that OpenTUI declares as extern. Its
+    # inline asm is AArch64-only, so it must not be compiled for x86_64.
     shim = Path(__file__).resolve().parent / "opentui" / "tlsdesc-shim.c"
     if not shim.is_file():
         raise SystemExit(f"patch-opentui: missing {shim}")
@@ -180,8 +181,9 @@ fn addTranslatedCImports(
         "    addImageShim(b, module, target, macos_sdk_path);\n"
         "    // tlsdesc-shim.c: bionic < 11 ignores TLSDESC relocations, and\n"
         "    // bionic has no libpthread with pthread_tryjoin_np. Must live in the\n"
-        "    // module it fixes (see the file header for the full rationale).\n"
-        '    module.addCSourceFile(.{ .file = b.path("src/tlsdesc-shim.c"), .flags = &.{"-std=c99"} });\n',
+        "    // module it fixes. Its inline asm is AArch64-only.\n"
+        '    if (target.result.cpu.arch == .aarch64)\n'
+        '      module.addCSourceFile(.{ .file = b.path("src/tlsdesc-shim.c"), .flags = &.{"-std=c99"} });\n',
     )
 
     # 2. Optional integer-overflow guards; skipped if upstream already fixed them.
