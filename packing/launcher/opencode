@@ -54,8 +54,14 @@ export OPENCODE_LAUNCHER OPENCODE_ROOT
 export OPENCODE_DISABLE_AUTOUPDATE=1
 
 # bun-pty dlopens this at import time; the npm package only ships glibc/musl.
-BUN_PTY_LIB=${BUN_PTY_LIB:-$root/librust_pty_arm64.so}
-export BUN_PTY_LIB
+if [ -z "${BUN_PTY_LIB:-}" ]; then
+  if [ -f "$root/librust_pty_arm64.so" ]; then
+    BUN_PTY_LIB=$root/librust_pty_arm64.so
+  elif [ -f "$root/librust_pty.so" ]; then
+    BUN_PTY_LIB=$root/librust_pty.so
+  fi
+fi
+[ -z "${BUN_PTY_LIB:-}" ] || export BUN_PTY_LIB
 
 # @parcel/watcher needs an OpenCode-owned bionic build; upstream resolves the
 # package name from process.platform, which is "android" here.

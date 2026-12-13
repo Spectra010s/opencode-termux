@@ -71,7 +71,8 @@ def main() -> int:
         build,
         "  { os: \"linux\", arch: \"x64\", abi: \"musl\", avx2: false },\n",
         "  { os: \"linux\", arch: \"x64\", abi: \"musl\", avx2: false },\n"
-        '  { os: "linux", arch: "arm64", abi: "android" },\n',
+        '  { os: "linux", arch: "arm64", abi: "android" },\n'
+        '  { os: "linux", arch: "x64", abi: "android" },\n',
     )
     replace_once(
         build,
@@ -91,7 +92,9 @@ def main() -> int:
         # @parcel/watcher-linux-arm64-android build in that namespace. The
         # bionic module is installed as an asset next to the bundle instead.
         "        contents: android\n"
-        "          ? `import { createRequire } from \"node:module\"\\nexport default () => createRequire(import.meta.url)(${JSON.stringify(`${installDir}/watcher.node`)})`\n"
+        '          ? (item.arch === "arm64"\n'
+        "              ? `import { createRequire } from \"node:module\"\\nexport default () => createRequire(import.meta.url)(${JSON.stringify(`${installDir}/watcher.node`)})`\n"
+        '              : `export default () => { throw new Error("@parcel/watcher is unavailable for this target") }`)\n'
         "          : `export default () => require(${JSON.stringify(parcelWatcherPackage)})`,\n",
     )
     replace_once(

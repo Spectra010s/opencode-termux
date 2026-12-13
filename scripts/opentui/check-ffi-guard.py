@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Verify that an unstripped bionic libopentui.so carries the compiled guards.
 
-Scans the code ranges of the guard-owning symbols for the AArch64 patterns:
-a `#0x7fffffff` clamp (MOVN #0x8000, LSL #16) and a saturating add with
-`csel ..., vs`. Stripping drops the local symbols this needs, so the workflow
-runs this before llvm-strip.
+Scans the code ranges of the guard-owning symbols. AArch64 builds need a
+`#0x7fffffff` clamp (MOVN #0x8000, LSL #16) and a saturating add with
+`csel ..., vs`; x86-64 builds need the `0x7fffffff` immediate and a
+saturating-add sequence (`add $0x80000000` plus `cmovno`). Stripping drops the
+local symbols this needs, so the workflow runs this before llvm-strip.
 
 Usage: python3 scripts/opentui/check-ffi-guard.py <libopentui.so>
 Exit 0 when both patterns are present, 1 otherwise.
@@ -91,12 +92,10 @@ _GUARD_OWNER_SUBSTRINGS = (
 )
 
 def has_ffi_guard(lib: bytes) -> bool:
-    """Guard verification: scan the code ranges of all
-    guard-owning symbols for the compiled guard patterns: `mov wN,
-    #0x7fffffff` clamps (MOVN #0x8000,LSL#16) + saturating-add `csel ..., vs`.
-    An unguarded build has plain adds + b.vs integerOutOfBounds branches in
-    those ranges instead. Verified differentially: crashfix v2 .so passes,
-    1.18.27 batch .so fails."""
+    """Guard verification: scan the code ranges of all guard-owning symbols.
+
+    The pattern is architecture-specific; see the module docstring.
+    """
     try:
         owners = []
         for name, value, size in _iter_func_syms(lib):
@@ -108,16 +107,31 @@ def has_ffi_guard(lib: bytes) -> bool:
     if not owners:
         print("check-ffi-guard: guard check cannot run: no guard-owner symbols found", file=sys.stderr)
         return False
-    clamp = csel_vs = 0
+    machine = struct.unpack_from("<H", lib, 0x12)[0]
+    clamp = sat = 0
     for _, start, size in owners:
-        for off in range(start, start + size - 3, 4):
-            w = struct.unpack_from("<I", lib, off)[0]
-            if (w & 0xFFFFFFE0) == 0x12B00000:  # movn wd, #0x8000, lsl #16 => mov wd, #0x7fffffff
-                clamp += 1
-            elif (w & 0xFFE00C00) == 0x1A800000 and ((w >> 12) & 0xF) == 6:  # csel wd,wn,wm,vs
-                csel_vs += 1
-    print(f"check-ffi-guard: guard scan over {len(owners)} owner symbols: clamp={clamp} csel_vs={csel_vs}")
-    return clamp >= 1 and csel_vs >= 1
+        code = lib[start:start + size]
+        if machine == 0xB7:  # EM_AARCH64
+            for off in range(0, len(code) - 3, 4):
+                w = struct.unpack_from("<I", code, off)[0]
+                if (w & 0xFFFFFFE0) == 0x12B00000:
+                    clamp += 1
+                elif (w & 0xFFE00C00) == 0x1A800000 and ((w >> 12) & 0xF) == 6:
+                    sat += 1
+        elif machine == 0x3E:  # EM_X86_64
+            clamp += code.count(b"\xff\xff\xff\x7f")  # mov $0x7fffffff immediate
+            # Zig emits `add $0x80000000, %reg` followed by `cmovno`.
+            sat += sum(
+                1 for i in range(len(code) - 6)
+                if code[i] == 0x05 and code[i + 1:i + 5] == b"\x00\x00\x00\x80"
+                and code[i + 5] == 0x0F and code[i + 6] in (0x41, 0x43)
+            )
+            sat += code.count(b"\x0f\x41")
+        else:
+            print(f"check-ffi-guard: unsupported ELF machine {machine:#x}", file=sys.stderr)
+            return False
+    print(f"check-ffi-guard: guard scan over {len(owners)} owner symbols: clamp={clamp} sat={sat}")
+    return clamp >= 1 and sat >= 1
 
 
 def main() -> int:

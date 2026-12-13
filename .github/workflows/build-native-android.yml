@@ -14,6 +14,30 @@ jobs:
   build-candidate:
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: aarch64
+            zig_target: aarch64-linux-android.28
+            ndk_triple: aarch64-linux-android
+            object_arch: ARM aarch64
+            artifact_arch: aarch64
+            tui_so: artifacts/transplant/opentui-bionic/libopentui.so
+            stage_release: true
+          - arch: x86_64
+            zig_target: x86_64-linux-android.28
+            ndk_triple: x86_64-linux-android
+            object_arch: x86-64
+            artifact_arch: x86_64
+            tui_so: artifacts/transplant/opentui-bionic-x86_64/libopentui.so
+            stage_release: false
+    env:
+      TARGET_ARCH: ${{ matrix.arch }}
+      ZIG_TARGET: ${{ matrix.zig_target }}
+      NDK_TRIPLE: ${{ matrix.ndk_triple }}
+      OBJECT_ARCH: ${{ matrix.object_arch }}
+      TUI_LIB: ${{ github.workspace }}/${{ matrix.tui_so }}
     steps:
       - name: Check out workflow commit
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
@@ -91,12 +115,12 @@ jobs:
           test -d "$NDK/toolchains/llvm/prebuilt/linux-x86_64/sysroot"
           echo "NDK=$NDK" >> "$GITHUB_ENV"
           SYSROOT="$NDK/toolchains/llvm/prebuilt/linux-x86_64/sysroot"
-          LIBDIR="$SYSROOT/usr/lib/aarch64-linux-android/$ANDROID_API"
+          LIBDIR="$SYSROOT/usr/lib/$NDK_TRIPLE/$ANDROID_API"
           test -d "$LIBDIR"
           LLVM_STRIP="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip"
           test -x "$LLVM_STRIP"
           echo "LLVM_STRIP=$LLVM_STRIP" >> "$GITHUB_ENV"
-          mkdir -p work artifacts/transplant/opentui-bionic
+          mkdir -p "$(dirname "$TUI_LIB")" work
           {
             # Zig 0.17.0 requires every libc field, including the new
             # `cc_dir` and `darwin_sdk_dir`, and rejects an empty `cc_dir` for
@@ -104,7 +128,7 @@ jobs:
             # for `cc_dir`, so emitting that spelling keeps one file valid on
             # either toolchain. cc_dir holds crtbegin_so.o, which for the NDK
             # is the same API-level lib dir as crt_dir.
-            echo "include_dir=$SYSROOT/usr/include/aarch64-linux-android"
+            echo "include_dir=$SYSROOT/usr/include/$NDK_TRIPLE"
             echo "sys_include_dir=$SYSROOT/usr/include"
             echo "crt_dir=$LIBDIR"
             echo "msvc_lib_dir="
@@ -116,26 +140,24 @@ jobs:
           (
             cd work/opentui/packages/native
             OPENTUI_C_REMAP="-ffile-prefix-map=$GITHUB_WORKSPACE=/usr/src -D__ANDROID_MIN_SDK_VERSION__=28 -D__ANDROID_API__=28" \
-            BIONIC_ARCH_INCLUDE="$SYSROOT/usr/include/aarch64-linux-android" \
+            BIONIC_ARCH_INCLUDE="$SYSROOT/usr/include/$NDK_TRIPLE" \
             BIONIC_SYS_INCLUDE="$SYSROOT/usr/include" \
             BIONIC_LIB_DIR="$LIBDIR" \
-              zig build -Dlibrary-target=aarch64-linux-android.28 \
+              zig build -Dlibrary-target="$ZIG_TARGET" \
                 -Doptimize=ReleaseSafe --libc "$GITHUB_WORKSPACE/work/android-libc.txt"
           )
-          SO="work/opentui/packages/native/lib/aarch64-linux-android.28/libopentui.so"
+          SO="work/opentui/packages/native/lib/$ZIG_TARGET/libopentui.so"
           test -f "$SO"
           python3 scripts/remap-binary-prefix.py "$SO" "$GITHUB_WORKSPACE" /usr/src
-          # Keep this lib unstripped: the guard gate scans guard-owner
-          # symbols, and llvm-strip --strip-unneeded deletes them. The
-          # transplant swap verifies the unstripped build, then strips to fit
-          # the embedded slot.
-          cp "$SO" artifacts/transplant/opentui-bionic/libopentui.so
+          # Keep this lib unstripped: the guard gate scans guard-owner symbols,
+          # and llvm-strip --strip-unneeded deletes them.
+          cp "$SO" "$TUI_LIB"
 
       - name: Verify Bionic library
         run: |
           set -euo pipefail
-          SO=artifacts/transplant/opentui-bionic/libopentui.so
-          file "$SO" | grep -q 'ARM aarch64'
+          SO="$TUI_LIB"
+          file "$SO" | grep -q "$OBJECT_ARCH"
           readelf -d "$SO" > work/opentui-needed.txt
           grep -q 'NEEDED.*libc.so' work/opentui-needed.txt
           if grep -q 'libc.so.6' work/opentui-needed.txt; then
@@ -156,12 +178,11 @@ jobs:
         run: |
           set -euo pipefail
           test -n "$NDK"
-          # bun-pty's rust-pty is cross-built for bionic; the NDK linker it
-          # needs is the same one the OpenTUI step resolved above.
-          rustup target add aarch64-linux-android
+          rustup target add "$NDK_TRIPLE"
           bash scripts/ci/build-opencode-bundle.sh
 
       - name: Stage release candidate
+        if: matrix.stage_release
         run: |
           set -euo pipefail
           mkdir -p dist
@@ -178,17 +199,15 @@ jobs:
       - name: Upload unsigned runtime-test candidate
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
-          name: opencode-${{ env.OPENCODE_VERSION }}-android-aarch64-candidate
-          path: dist/
+          name: opencode-${{ env.OPENCODE_VERSION }}-android-${{ matrix.artifact_arch }}-candidate
+          path: ${{ matrix.stage_release && 'dist/' || format('artifacts/bundle/{0}{1}/', env.OPENCODE_VERSION, matrix.arch == 'x86_64' && '-x86_64' || '') }}
           if-no-files-found: error
           retention-days: 14
 
-      # The bionic renderer the bundle dlopens; lets a device failure be
-      # reproduced without a rebuild.
       - name: Upload bionic libopentui
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
-          name: opencode-${{ env.OPENCODE_VERSION }}-android-aarch64-libopentui
-          path: artifacts/transplant/opentui-bionic/libopentui.so
+          name: opencode-${{ env.OPENCODE_VERSION }}-android-${{ matrix.artifact_arch }}-libopentui
+          path: ${{ matrix.tui_so }}
           if-no-files-found: error
           retention-days: 14

@@ -28,6 +28,33 @@ BUN_VERSION="$(python3 scripts/ocver.py field bun_version "$OPENCODE_VERSION")"
 PREFIX_PLACEHOLDER="${PREFIX_PLACEHOLDER:-@TERMUX_PREFIX@}"
 install_dir="$PREFIX_PLACEHOLDER/lib/opencode"
 api="${ANDROID_API:-28}"
+TUI_LIB="${TUI_LIB:-$ROOT/artifacts/transplant/opentui-bionic/libopentui.so}"
+TARGET_ARCH="${TARGET_ARCH:-aarch64}"
+case "$TARGET_ARCH" in
+  aarch64)
+    zig_target="aarch64-linux-android.$api"
+    ndk_triple=aarch64-linux-android
+    opencode_target=linux-arm64-android
+    cli_dir=cli-linux-arm64-android
+    tui_slot=core-linux-arm64-musl
+    object_arch="ARM aarch64"
+    fff_lib_glob='*@ff-labs/fff-bin-android-arm64/libfff_c.so'
+    watcher_glob='*@parcel+watcher-android-arm64@*/node_modules/@parcel/watcher-android-arm64/watcher.node'
+    pty_name=librust_pty_arm64.so
+    ;;
+  x86_64)
+    zig_target="x86_64-linux-android.$api"
+    ndk_triple=x86_64-linux-android
+    opencode_target=linux-x64-android
+    cli_dir=cli-linux-x64-android
+    tui_slot=core-linux-x64-musl
+    object_arch="x86-64"
+    fff_lib_glob=''
+    watcher_glob=''
+    pty_name=librust_pty.so
+    ;;
+  *) echo "unsupported TARGET_ARCH: $TARGET_ARCH" >&2; exit 2 ;;
+esac
 
 readarray -t locked < <(python3 - "$OPENCODE_VERSION" "$BUN_VERSION" <<'PY'
 import json
@@ -119,7 +146,7 @@ python3 "$ROOT/scripts/patch-opentui-loader.py" "$src"
 python3 "$ROOT/scripts/patch-fff-android.py" "$src"
 
 # ---- natives ---------------------------------------------------------------
-tui="$ROOT/artifacts/transplant/opentui-bionic/libopentui.so"
+tui="$TUI_LIB"
 test -f "$tui" || {
   echo "missing bionic OpenTUI: $tui (run the libopentui build first)" >&2
   exit 1
@@ -137,8 +164,8 @@ test "$(stat -c %s "$tui_ship")" -lt "$(stat -c %s "$tui")" || {
   echo "stripping libopentui did not shrink it" >&2
   exit 1
 }
-file "$tui_ship" | grep -q 'ARM aarch64' || {
-  echo "stripped libopentui is not aarch64" >&2
+file "$tui_ship" | grep -q "$object_arch" || {
+  echo "stripped libopentui is not $object_arch" >&2
   exit 1
 }
 # Bun bundles a native slot for every platform; identical bytes collapse into
@@ -149,8 +176,8 @@ test "${#tui_slots[@]}" -ge 2 || {
   echo "expected several @opentui/core-* slots, got: ${tui_slots[*]:-none}" >&2
   exit 1
 }
-printf '%s\n' "${tui_slots[@]}" | grep -q 'core-linux-arm64-musl' || {
-  echo "the bionic slot (@opentui/core-linux-arm64-musl) is missing from: ${tui_slots[*]}" >&2
+printf '%s\n' "${tui_slots[@]}" | grep -q "$tui_slot" || {
+  echo "the bionic slot (@opentui/core-$tui_slot) is missing from: ${tui_slots[*]}" >&2
   exit 1
 }
 for slot in "${tui_slots[@]}"; do
@@ -165,25 +192,34 @@ echo "opentui: installed the stripped bionic build in ${#tui_slots[@]} slots"
 
 # fff's bionic build is a plain aarch64 shared object; Bun copies it into the
 # bundle as an asset, so it only has to exist at build time.
-fff_lib="$(find "$src/node_modules" -path '*@ff-labs/fff-bin-android-arm64/libfff_c.so')"
-test "$(printf '%s\n' "$fff_lib" | wc -l)" -eq 1 && [ -f "$fff_lib" ] || {
-  echo "expected one fff android arm64 build, got: ${fff_lib:-none}" >&2
-  exit 1
-}
-file "$fff_lib" | grep -q 'ARM aarch64' || {
-  echo "fff android build is not aarch64: $fff_lib" >&2
-  exit 1
-}
-echo "fff: $(basename "$fff_lib")"
+if [ -n "$fff_lib_glob" ]; then
+  fff_lib="$(find "$src/node_modules" -path "$fff_lib_glob")"
+  test "$(printf '%s\n' "$fff_lib" | wc -l)" -eq 1 && [ -f "$fff_lib" ] || {
+    echo "expected one fff android build, got: ${fff_lib:-none}" >&2
+    exit 1
+  }
+  file "$fff_lib" | grep -q "$object_arch" || {
+    echo "fff android build is not $object_arch: $fff_lib" >&2
+    exit 1
+  }
+  echo "fff: $(basename "$fff_lib")"
+else
+  echo "fff: skipped (no android build for $TARGET_ARCH)"
+fi
 
-pty="$work/librust_pty_arm64.so"
-NDK="${NDK:-}" ANDROID_API="$api" bash "$ROOT/scripts/ci/build-rust-pty-android.sh" "$pty"
+pty="$work/$pty_name"
+TARGET_ARCH="$TARGET_ARCH" NDK="${NDK:-}" ANDROID_API="$api" \
+  bash "$ROOT/scripts/ci/build-rust-pty-android.sh" "$pty"
 
-watcher="$(find "$src/node_modules/.bun" -path '*@parcel+watcher-android-arm64@*/node_modules/@parcel/watcher-android-arm64/watcher.node')"
-test "$(printf '%s\n' "$watcher" | wc -l)" -eq 1 && [ -f "$watcher" ] || {
-  echo "expected one @parcel/watcher-android-arm64, got: $watcher" >&2
-  exit 1
-}
+if [ -n "$watcher_glob" ]; then
+  watcher="$(find "$src/node_modules/.bun" -path "$watcher_glob")"
+  test "$(printf '%s\n' "$watcher" | wc -l)" -eq 1 && [ -f "$watcher" ] || {
+    echo "expected one android watcher module, got: $watcher" >&2
+    exit 1
+  }
+else
+  echo "watcher: skipped (no android module for $TARGET_ARCH)"
+fi
 
 # ---- bundle ----------------------------------------------------------------
 # The TUI banner is embedded at build time from .release/v<version>-highlights.md.
@@ -200,12 +236,12 @@ fi
 
 cd "$src/packages/cli"
 OPENCODE_CHANNEL=latest OPENCODE_VERSION="$OPENCODE_VERSION" \
-OPENCODE_TARGET=linux-arm64-android \
+OPENCODE_TARGET="$opencode_target" \
 OPENCODE_INSTALL_DIR="$install_dir" \
   "$host_bun" run script/build.ts --skip-install
 cd "$ROOT"
 
-lib="$src/packages/cli/dist/cli-linux-arm64-android/lib"
+lib="$src/packages/cli/dist/$cli_dir/lib"
 test -f "$lib/index.js" || {
   echo "bundle not produced: $lib/index.js" >&2
   exit 1
@@ -236,16 +272,17 @@ PY
 fi
 
 out="$ROOT/artifacts/bundle/$OPENCODE_VERSION"
+[ "$TARGET_ARCH" = aarch64 ] || out="$out-$TARGET_ARCH"
 rm -rf "$out"
 mkdir -p "$out/lib"
 cp -a "$lib/." "$out/lib/"
-install -m 0755 "$pty" "$out/lib/librust_pty_arm64.so"
+install -m 0755 "$pty" "$out/lib/$pty_name"
 install -m 0644 "$watcher" "$out/lib/watcher.node"
 # Empty bunfig: the wrapper points bun at it so a project's bunfig.toml or
 # .env in the user's cwd never changes how the CLI starts.
 : > "$out/lib/bunfig.toml"
 find "$out/lib" -type f -exec chmod 0644 {} +
-chmod 0755 "$out/lib/librust_pty_arm64.so"
+chmod 0755 "$out/lib/$pty_name"
 
 # Every asset the bundle references by absolute path must exist in the tree;
 # a missing one only shows up on device otherwise.
