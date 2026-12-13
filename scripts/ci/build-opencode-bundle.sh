@@ -277,7 +277,9 @@ rm -rf "$out"
 mkdir -p "$out/lib"
 cp -a "$lib/." "$out/lib/"
 install -m 0755 "$pty" "$out/lib/$pty_name"
-install -m 0644 "$watcher" "$out/lib/watcher.node"
+if [ -n "$watcher_glob" ]; then
+  install -m 0644 "$watcher" "$out/lib/watcher.node"
+fi
 # Empty bunfig: the wrapper points bun at it so a project's bunfig.toml or
 # .env in the user's cwd never changes how the CLI starts.
 : > "$out/lib/bunfig.toml"
