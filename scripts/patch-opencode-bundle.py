@@ -170,13 +170,11 @@ def main() -> int:
     )
     replace_once(
         build,
-        "  verifySimulationGraph(simulationInputs)\n"
-        "  await NativeArch.verify(path.join(outdir, name, \"bin\", item.os === \"win32\" ? `${binary}.exe` : binary), item.arch)\n",
-        "  verifySimulationGraph(simulationInputs)\n"
+        "  await NativeArch.verify(path.join(binDir, executableName), item.arch)\n",
         "  // A bundle has no executable to inspect; the runtime loads the natives\n"
         "  // from the install directory instead.\n"
         "  if (!android)\n"
-        "    await NativeArch.verify(path.join(outdir, name, \"bin\", item.os === \"win32\" ? `${binary}.exe` : binary), item.arch)\n",
+        "    await NativeArch.verify(path.join(binDir, executableName), item.arch)\n",
     )
 
     print("patch-opencode-bundle: android bundle target installed")
