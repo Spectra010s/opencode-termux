@@ -11,7 +11,43 @@ env:
   ANDROID_API: "28"
 
 jobs:
+  build-web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out workflow commit
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - name: Resolve version
+        run: |
+          set -euo pipefail
+          echo "OPENCODE_VERSION=$(python3 scripts/ocver.py current)" >> "$GITHUB_ENV"
+
+      - name: Install wasm target and bindgen
+        run: |
+          set -euo pipefail
+          rustup toolchain install
+          rustup target add wasm32-unknown-unknown
+          version=$(grep -A1 '^name = "wasm-bindgen"$' packages/desktop/Cargo.lock | sed -n 's/^version = "\(.*\)"/\1/p')
+          cargo install wasm-bindgen-cli --version "$version" --locked
+
+      - name: Build Rune Web
+        working-directory: packages/desktop
+        shell: pwsh
+        env:
+          CARGO_INCREMENTAL: "0"
+        run: scripts/web.ps1 -NoServe -Out "$RUNNER_TEMP/web"
+
+      - name: Upload web bundle
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: opencode-${{ env.OPENCODE_VERSION }}-web
+          path: ${{ runner.temp }}/web
+          if-no-files-found: error
+          retention-days: 14
+
   build-candidate:
+    needs: build-web
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
@@ -174,7 +210,15 @@ jobs:
             exit 1
           fi
 
+      - name: Download Rune Web bundle
+        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        with:
+          name: opencode-${{ env.OPENCODE_VERSION }}-web
+          path: work/web
+
       - name: Build Android runtime bundle
+        env:
+          OPENCODE_WEB_DIR: ${{ github.workspace }}/work/web
         run: |
           set -euo pipefail
           test -n "$NDK"
