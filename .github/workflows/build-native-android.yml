@@ -49,13 +49,13 @@ jobs:
         shell: pwsh
         env:
           CARGO_INCREMENTAL: "0"
-        run: scripts/web.ps1 -NoServe -Out "$RUNNER_TEMP/web"
+        run: scripts/web.ps1 -NoServe -Out "$env:GITHUB_WORKSPACE/work/web"
 
       - name: Upload web bundle
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: opencode-${{ env.OPENCODE_VERSION }}-web
-          path: ${{ runner.temp }}/web
+          path: work/web
           if-no-files-found: error
           retention-days: 14
 
