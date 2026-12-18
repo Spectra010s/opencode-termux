@@ -1,37 +1,50 @@
 # OpenCode 2 native for Termux
 
+> **Final release:** v2.6.4 is the last release planned from this repository. OpenCode is now in Termux's official repository for aarch64 and x86_64; install it with `pkg install opencode`.
+
 [OpenCode](https://opencode.ai) is an AI-powered terminal coding assistant. This project ships it for [Termux](https://termux.dev) as a JavaScript bundle running on Termux's `bun`, with Bionic builds of every native library it loads: no PRoot, no glibc. Wider device testing is welcome.
 
 ## Requirements
 
-- Termux on an Android/aarch64 device running Android 9 (API 28) or newer. 32-bit ARM and x86 are not built.
+- Termux on an Android aarch64 or x86_64 device running Android 9 (API 28) or newer. 32-bit ARM is not built.
 - `bun`, `ripgrep` and `libc++` from Termux. The installer adds the first two with `pkg` when they are missing and the package declares all three as dependencies.
 - About 200 MiB free during installation or upgrade: a 16 MB download, a 68 MiB installed bundle, and the previous install until it is replaced.
 - `curl` and `sha256sum` in Termux. No Node.js, npm, root, or PRoot is needed to run it.
 
 ## Install
 
+OpenCode is in Termux's default repository:
+
+```sh
+pkg install opencode
+opencode
+```
+
+This project's own releases are now legacy. The curl installer still installs the final `v2.6.4` bundle:
+
 ```sh
 curl -fsSL https://github.com/Spectra010s/opencode-termux/raw/native-android/install.sh | sh
 opencode
 ```
 
-The installer downloads the [GitHub release](https://github.com/Spectra010s/opencode-termux/releases) bundle, checks its SHA-256 against the release checksum file, and installs the launcher as `$PREFIX/bin/opencode` with the module graph in `$PREFIX/lib/opencode`. Chats, sign-ins, and configuration are untouched. An install from the 2.2.6-era installer at `~/.local/bin/opencode` is removed when the new one is in place.
+It downloads the [GitHub release](https://github.com/Spectra010s/opencode-termux/releases) bundle, checks its SHA-256 against the release checksum file, and installs the launcher as `$PREFIX/bin/opencode` with the module graph in `$PREFIX/lib/opencode`. Chats, sign-ins, and configuration are untouched. An install from the 2.2.6-era installer at `~/.local/bin/opencode` is removed when the new one is in place.
 
-## Install with APT
+## Install with APT (legacy)
 
-Termux's `pkg` can track the release for you instead:
+The old signed source for this project's releases:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/Spectra010s/opencode-termux/native-android/setup-apt.sh | sh
 pkg install opencode
 ```
 
-The setup script adds this project's signed source and its public key; it does not install OpenCode. This source is independent of the official Termux repository and of the `opencode` package proposed there.
+The setup script adds this project's signing key and source. The official Termux repository also carries `opencode`; you do not need this source for the official package.
 
 ## Upgrade
 
-`opencode upgrade` (or its `opencode update` alias, or `/update` in the TUI) runs this project's installer for the requested version. Under APT, use `pkg update && pkg install opencode` instead: the launcher refuses to replace a package-owned file.
+For the official package, use `pkg upgrade opencode`.
+
+For a legacy install from this repository, `opencode upgrade` (or its `opencode update` alias, or `/update` in the TUI) runs this project's installer for the requested version. Under APT, use `pkg update && pkg install opencode` instead: the launcher refuses to replace a package-owned file.
 
 ## Uninstall
 
@@ -73,9 +86,9 @@ Releases are built from pinned source in GitHub Actions, not uploaded from a mai
 
 ## Releases and provenance
 
-The [build workflow](.github/workflows/build-native-android.yml) produces an unsigned artifact you can install to test. Pushing the release tag makes the [release workflow](.github/workflows/publish-native-android.yml) call that same build, verify its checksums, sign the APT index and publish it with the notes in [`.release/`](.release). A broken release is fixed and republished under a bumped revision (`v2.2.7-2`); releases are manual, not weekly automatic updates.
+The [build workflow](.github/workflows/build-native-android.yml) produces an unsigned artifact you can install to test. Pushing the release tag makes the [release workflow](.github/workflows/publish-native-android.yml) call that same build, verify its checksums, sign the APT index and publish it with the notes in [`.release/`](.release). A broken release is fixed and republished under a bumped revision (`v2.2.7-2`); releases are manual, not weekly automatic updates. No further releases are planned from this repository; the official Termux package is the maintained path.
 
-This independent repository was derived from [Hope2333/opencode-termux](https://github.com/Hope2333/opencode-termux); OpenCode source comes from [anomalyco/opencode](https://github.com/anomalyco/opencode). See [LICENSE](LICENSE) for this repository; dependencies retain their own licenses.
+OpenCode source comes from [anomalyco/opencode](https://github.com/anomalyco/opencode), which is not affiliated with this repository. See [LICENSE](LICENSE) for this repository; dependencies retain their own licenses.
 
 ## Maintainer
 
