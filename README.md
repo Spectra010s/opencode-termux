@@ -1,6 +1,6 @@
 # OpenCode 2 native for Termux
 
-> **Final release:** v2.6.4 is the last release planned from this repository. OpenCode is now in Termux's official repository for aarch64 and x86_64; install it with `pkg install opencode`.
+> **Final release:** v2.6.7 is the last release planned from this repository. OpenCode is now in Termux's official repository for aarch64 and x86_64; install it with `pkg install opencode`.
 
 [OpenCode](https://opencode.ai) is an AI-powered terminal coding assistant. This project ships it for [Termux](https://termux.dev) as a JavaScript bundle running on Termux's `bun`, with Bionic builds of every native library it loads: no PRoot, no glibc. Wider device testing is welcome.
 
@@ -20,7 +20,7 @@ pkg install opencode
 opencode
 ```
 
-This project's own releases are now legacy. The curl installer still installs the final `v2.6.4` bundle:
+This project's own releases are now legacy. The curl installer still installs the final `v2.6.7` bundle:
 
 ```sh
 curl -fsSL https://github.com/Spectra010s/opencode-termux/raw/native-android/install.sh | sh
