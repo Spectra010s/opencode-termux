@@ -58,7 +58,6 @@ Priority: optional
 Installed-Size: $installed_kib
 Depends: bun (>= 1.4.4), libc++, ripgrep
 Recommends: git
-Conflicts: opencode-wrapper, opencode-native, opencode-compressed
 Description: OpenCode for Termux on Android $TARGET_ARCH
  The OpenCode coding agent packaged for Termux. Runs on the Termux \`bun\`
  runtime and requires Android API 28 or newer.

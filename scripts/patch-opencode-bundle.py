@@ -76,6 +76,13 @@ def main() -> int:
     )
     replace_once(
         build,
+        "    item.os === \"darwin\" && item.arch === \"x64\"\n"
+        "      ? undefined\n",
+        "    (item.os === \"darwin\" && item.arch === \"x64\") || android\n"
+        "      ? undefined\n",
+    )
+    replace_once(
+        build,
         "  const parcelWatcherPackage = `@parcel/watcher-${item.os}-${item.arch}${item.os === \"linux\" ? `-${item.abi ?? \"glibc\"}` : \"\"}`\n",
         # `name` is not defined yet, so only the install dir and the target flag
         # are resolved here; libDir is declared with `name` further down.

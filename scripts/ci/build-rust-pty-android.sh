@@ -18,6 +18,8 @@
 #   BUN_PTY_SRC   checkout directory (default work/bun-pty)
 #   ANDROID_API   API level for the cross linker (default 28)
 #   NDK           Android NDK root; required off-device
+#   ZIG_016       Zig 0.16.0 binary for the process-daemon Ghostty build
+#   OPENCODE_PTY_OUT  optional output path for the built opencode-pty daemon
 #   TARGET_ARCH   aarch64 (default) or x86_64
 set -euo pipefail
 
@@ -107,3 +109,52 @@ mkdir -p "$(dirname "$OUT")"
 install -m 0755 "$built" "$OUT"
 echo "bun-pty: $OUT ($(stat -c%s "$OUT") bytes)"
 echo "bun-pty: NEEDED $(printf '%s ' $needed)"
+
+# ---- opencode-pty daemon ---------------------------------------------------
+if [ -n "${OPENCODE_PTY_OUT:-}" ]; then
+  : "${ZIG_016:?ZIG_016 (Zig 0.16.0) is required for opencode-pty}"
+  : "${NDK:?NDK is required for opencode-pty}"
+  daemon="$ROOT/work/opencode"
+  if [ ! -d "$daemon/.git" ]; then
+    mkdir -p "$daemon"
+    git -C "$daemon" init -q .
+    git -C "$daemon" remote add origin https://github.com/anomalyco/opencode.git
+  fi
+  ver="$(python3 scripts/ocver.py current)"
+  commit="$(python3 scripts/ocver.py field commit)"
+  git -C "$daemon" fetch -q --depth=1 origin "$commit"
+  git -C "$daemon" checkout -q --detach FETCH_HEAD
+  python3 "$ROOT/scripts/patch-opencode-pty-android.py" "$daemon"
+
+  sysroot="$NDK/toolchains/llvm/prebuilt/linux-x86_64/sysroot"
+  crt="$sysroot/usr/lib/$rust_arch-linux-android/$ANDROID_API"
+  libc_file="$ROOT/work/android-libc-zig016.txt"
+  {
+    echo "include_dir=$sysroot/usr/include"
+    echo "sys_include_dir=$sysroot/usr/include/$rust_arch-linux-android"
+    echo "crt_dir=$crt"
+    echo "msvc_lib_dir="
+    echo "kernel32_lib_dir="
+    echo "gcc_dir="
+  } > "$libc_file"
+
+  (
+    cd "$daemon/packages/process-daemon"
+    export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}"
+    export ANDROID_NDK_HOME="$NDK"
+    export ZIG_ANDROID_API_LEVEL="$ANDROID_API"
+    export ZIG_LIBC_FILE="$libc_file"
+    export PATH="$(dirname "$ZIG_016"):$PATH"
+    target="${rust_arch}-linux-android"
+    rustup target list --installed | grep -qx "$target" || rustup target add "$target"
+    env_prefix="$(printf %s "$target" | tr - _ | tr "[:lower:]" "[:upper:"])"
+    export "CARGO_TARGET_${env_prefix}_LINKER=$linker"
+    cargo build --release --target "$target"
+  )
+  daemon_bin="$daemon/packages/process-daemon/target/${rust_arch}-linux-android/release/opencode-pty"
+  test -f "$daemon_bin" || { echo "bun-pty: opencode-pty was not built" >&2; exit 1; }
+  file "$daemon_bin" | grep -q "$object_arch" || { echo "bun-pty: opencode-pty is not $object_arch" >&2; exit 1; }
+  mkdir -p "$(dirname "$OPENCODE_PTY_OUT")"
+  install -m 0755 "$daemon_bin" "$OPENCODE_PTY_OUT"
+  echo "bun-pty: opencode-pty -> $OPENCODE_PTY_OUT ($(stat -c%s "$OPENCODE_PTY_OUT") bytes)"
+fi

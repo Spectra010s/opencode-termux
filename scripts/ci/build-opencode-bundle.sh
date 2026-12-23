@@ -131,6 +131,7 @@ print(f"pins: opentui {opentui}, bun-pty {bunpty}")
 PY
 OPENCODE_BUN_VERSION="$BUN_VERSION" python3 scripts/patch-opencode-source.py "$src"
 python3 scripts/patch-opencode-bundle.py "$src"
+python3 "$ROOT/scripts/patch-opencode-pty-android.py" "$src"
 
 cd "$src"
 "$host_bun" install \
@@ -208,8 +209,24 @@ else
 fi
 
 pty="$work/$pty_name"
+pty_daemon="$work/opencode-pty"
 TARGET_ARCH="$TARGET_ARCH" NDK="${NDK:-}" ANDROID_API="$api" \
+  ZIG_016="${ZIG_016:-}" OPENCODE_PTY_OUT="$pty_daemon" \
   bash "$ROOT/scripts/ci/build-rust-pty-android.sh" "$pty"
+
+# Swap the bionic opencode-pty into the musl asset slot that resolveOpencodePty
+# reads for Android, so Bun emits it next to index.js.
+case "$TARGET_ARCH" in
+  aarch64) pty_arch=arm64 ;;
+  x86_64) pty_arch=x64 ;;
+esac
+pty_slot="$(find "$src/node_modules/.bun" -path "*@opencode+pty-linux-${pty_arch}-musl@*/node_modules/@opencode/pty-linux-${pty_arch}-musl/bin/opencode-pty")"
+test "$(printf '%s\n' "$pty_slot" | wc -l)" -eq 1 && [ -f "$pty_slot" ] || {
+  echo "expected one @opencode/pty-linux-${pty_arch}-musl bin/opencode-pty, got: ${pty_slot:-none}" >&2
+  exit 1
+}
+install -m 0755 "$pty_daemon" "$pty_slot"
+echo "opencode-pty: installed bionic daemon in $pty_slot"
 
 if [ -n "$watcher_glob" ]; then
   watcher="$(find "$src/node_modules/.bun" -path "$watcher_glob")"
