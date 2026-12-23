@@ -1,18 +1,15 @@
 # PROJECT KNOWLEDGE BASE
 
-## STATE (2026-11-27)
+## STATE (2026-12-23)
 
-- Published: `2.3.2` (tag `v2.3.2`) on `native-android`. Pins live in `supply-chain-lock.json`; `scripts/ocver.py` is the only reader.
-- In flight: `feat/2.4.2`, lock `current: 2.4.2`, `package_revision: 1`, OpenTUI `0.9.9`, Zig `0.17.1`. The lock's Bun is the host build tool; the deb declares `Depends: bun` and never pins a runtime version.
-- `2.4.1` never shipped: Actions run `45446416586` failed at OpenTUI's `bundle-libcxx`. Release notes for `2.4.2` cover `2.3.2 -> 2.4.2` in one range.
-- CI: build run `45929219858` on `86ca387` finished green. No release tag has been pushed. Check `git status -sb` before pushing; local commits may be ahead of the remote branch.
+- Published: `2.6.4` (tag `v2.6.4`, release published 2026-12-18) and merged to `native-android` at `c4dd025`. The README marks it as the final release from this repository; OpenCode is now in Termux's official repo.
+- In flight: `feat/2.6.7`, lock `current: 2.6.7`, `package_revision: 1`, OpenTUI `0.9.18`, Zig `0.17.1` + `0.16.0` (for `opencode-pty`), Bun `1.4.4` host build tool.
+- `2.6.7` changes: Iroh machine-link and fff removed (fff segfaulted the server on Android), bionic `opencode-pty` daemon added so the web terminal works, unused OpenTUI platform assets blanked. Installed size ~56 MB.
+- Publishing is tag-driven: `publish-native-android.yml` runs `build-native-android.yml` as its first job, verifies both aarch64 and x86_64 candidates, signs one APT index for both, and publishes. `--target` must be `$GITHUB_SHA`.
 - The product is `$PREFIX/lib/opencode/` plus a `$PREFIX/bin/opencode` launcher that execs Termux's `bun`. Actions call `scripts/ci/*` directly; there is no Makefile or top-level wrapper.
-- Publishing is tag-driven. `publish-native-android.yml` runs the build workflow as its first job, verifies the candidate, signs the APT index and creates the release with `--target $GITHUB_SHA`. A broken release is fixed by bumping `package_revision` and tagging `v<version>-<revision>`.
-- Critical patches: tagged-pointer FFI passthrough, bionic OpenTUI hooks, static-archive skip, Android loader slot, PTY/watcher/fff natives, and the guard scan before strip. The reasoning is in `docs/native-v2-build.md`.
-- Pin workflow actions to immutable commit SHAs with the version in a comment; use v6 where available.
 
 ## OVERVIEW
-Termux-first OpenCode build and packaging workspace. The pinned upstream source is patched, the native libraries are cross-built for bionic aarch64, and the result is bundled as JavaScript run by Termux's `bun`.
+Termux-first OpenCode build and packaging workspace. Pinned upstream source, bionic native libraries and the Rune Web UI are built in GitHub Actions and shipped as a JS bundle for Termux's `bun`.
 
 ## STRUCTURE
 ```text
@@ -25,7 +22,7 @@ opencode-termux/
 ├── tests/                      # bats unit tests
 ├── install.sh, setup-apt.sh    # device install paths
 ├── supply-chain-lock.json      # single source of truth for pins
-└── .github/workflows/          # build, publish, sign, tests
+└── .github/workflows/          # build, publish, tests
 ```
 
 ## WHERE TO LOOK
@@ -33,7 +30,8 @@ opencode-termux/
 |---|---|---|
 | Build orchestration | `scripts/ci/*.sh`, `.github/workflows/build-native-android.yml` | Actions call scripts directly |
 | Runtime bundle | `scripts/ci/build-opencode-bundle.sh`, `scripts/patch-opencode-*.py` | Android bundle target, bionic natives |
-| OpenTUI build | `scripts/patch-opentui-android.py`, `scripts/opentui/` | build.zig hooks, shim, guard gate |
+| OpenTUI build | `scripts/patch-opentui-android.py`, `scripts/opentui/` | build.zig hooks, shims, guard gate |
+| PTY daemon | `scripts/ci/build-rust-pty-android.sh`, `scripts/patch-opencode-pty-android.py` | bun-pty + opencode-pty for aarch64 and x86_64 |
 | Packaging | `scripts/ci/package-release-bundle.sh`, `scripts/materialize-bundle.sh` | deb + tarball, launcher substitution |
 | Signed APT source | `scripts/ci/write-flat-apt-release.py`, `scripts/ci/sign-apt-index.sh`, `setup-apt.sh`, `apt/opencode-termux.gpg` | flat repo on GitHub Releases |
 | Pinned versions | `supply-chain-lock.json`, `scripts/ocver.py` | no hardcoded versions |
@@ -50,6 +48,7 @@ opencode-termux/
 ## ANTI-PATTERNS
 - Do not use musl/proot as the Termux runtime path.
 - Do not add 32-bit targets; 32-bit Bun builds fail.
+- Do not re-enable fff on Android; its bionic build segfaults the server.
 - Do not edit generated outputs (`artifacts/`, versioned `.deb` / `.tar.gz`).
 - Do not run staging scripts against shared or wrong prefixes; cleanup uses `rm -rf`.
 

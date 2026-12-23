@@ -64,10 +64,15 @@ rather than silently dropping a patch.
 
 ### `scripts/patch-fff-android.py`
 
-`@ff-labs/fff-bun` ships an `aarch64-linux-android` library, but its resolver
-only names darwin, win32 and linux. On Termux it returns null and falls back to
-`rg --files` every ten seconds. The patch adds the Android branch that imports
-the packaged `.so` as a file asset, the same way the other platforms do.
+Disables fff on Android so file search falls back to `rg --files`. Its bionic
+library segfaulted the server on Termux, and there is no x86_64 Android build.
+
+### `scripts/patch-opencode-pty-android.py`
+
+Patches `packages/process-daemon/build.rs` for the Android Ghostty target with
+the bionic `--libc` file and API level 28, and `packages/cli/script/opencode-pty.ts`
+to map Android's libc slot to `musl`. The built `opencode-pty` daemon is swapped
+into `@opencode/pty-linux-<arch>-musl/bin/opencode-pty` before `Bun.build`.
 
 ## Patches to OpenTUI
 
