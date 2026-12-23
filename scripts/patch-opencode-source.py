@@ -43,28 +43,6 @@ def main() -> None:
 
     build = root / "packages/cli/script/build.ts"
 
-    # Bionic has no glibc pty helper: for a cross arm64 build upstream resolves
-    # @opencode/pty-linux-arm64-gnu and embeds that binary. It cannot exec on
-    # Android. build.ts already emits "export default undefined" when the asset
-    # is missing, so resolve it only when host and target agree.
-    replace_once(
-        build,
-        "  const opencodePty = await resolveOpencodePty({\n"
-        "    platform: item.os,\n"
-        "    arch: item.arch,\n"
-        '    ...(item.os === "linux" ? { libc: item.abi ?? "glibc" } : {}),\n'
-        "  })\n",
-        "  const opencodePty: Awaited<ReturnType<typeof resolveOpencodePty>> =\n"
-        "    (item.abi === undefined || item.abi === \"android\") &&\n"
-        "      item.os === process.platform && item.arch === process.arch\n"
-        "      ? await resolveOpencodePty({\n"
-        "          platform: item.os,\n"
-        "          arch: item.arch,\n"
-        '          ...(item.os === "linux" ? { libc: item.abi ?? "glibc" } : {}),\n'
-        "        })\n"
-        "      : undefined\n",
-    )
-
     # Termux reports process.platform "android" for a bionic userspace that has
     # inotify, but upstream only names linux here, so recursive watch silently
     # loses its backend. The @parcel/watcher binary itself is a normal bionic

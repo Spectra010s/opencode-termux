@@ -131,6 +131,7 @@ print(f"pins: opentui {opentui}, bun-pty {bunpty}")
 PY
 OPENCODE_BUN_VERSION="$BUN_VERSION" python3 scripts/patch-opencode-source.py "$src"
 python3 scripts/patch-opencode-bundle.py "$src"
+python3 "$ROOT/scripts/patch-opencode-pty-android.py" "$src"
 
 cd "$src"
 "$host_bun" install \
